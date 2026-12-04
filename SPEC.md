@@ -158,6 +158,8 @@ always opens the default location.
 | `ColumnPane.qml` | One directory column: model, filtering, sorting, rows |
 | `i18n/en.json` | English strings |
 | `i18n/pt-BR.json` | Brazilian Portuguese strings |
+| `preview.png` | Marketplace preview and README illustration of three-column navigation |
+| `docs/screenshots/` | User-supplied screenshots of the one- and two-column states |
 
 ## IPC
 
@@ -212,11 +214,19 @@ release or configuration. Reproduction commands are in the README.
 | Behavioral QML suite | Three test cases passed, plus initialization and cleanup |
 | Installed desktop | Top-bar label; left/right folder icon and popup placement; original bar configuration restored |
 | Navigation and sizing | Geonav reached in the fourth column; ten-column overflow kept the active column visible; compact filtered result and screen height limit checked |
-| Marketplace's current static checker | Zero errors; vertical-layout warning removed; only optional missing-preview note remained |
+| Marketplace's current static checker | Zero errors and zero warnings, including the root `preview.png` supplied by the user |
 
 The static Marketplace result does not mean a listing has been approved or
 verified by its maintainers. A running Omarchy 4.6+ installation and bottom-bar
 placement have not been visually tested in this validation pass.
+
+## Preview assets
+
+The user-supplied screenshots show the popup expanding from one to two and
+three columns while navigating `Wallpapers/Aether`. The three-column image is
+the root `preview.png` expected by the Marketplace; the smaller states appear
+in the README. The original PNGs are used without alteration. They illustrate
+the interface and do not change the runtime behavior or plugin version.
 
 ## Known limitation
 

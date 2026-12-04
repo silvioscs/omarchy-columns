@@ -6,8 +6,19 @@ left/right bars show a compact folder icon that follows the bar's width and
 foreground color. The popup starts with one column in your home directory and
 grows as you navigate.
 
-No sidebar, no breadcrumbs, no preview. Just columns, the keyboard, and the
+No sidebar, no breadcrumbs, no file preview. Just columns, the keyboard, and the
 files.
+
+![Three columns showing navigation from the home directory through Wallpapers and Aether to image files](preview.png)
+
+### Columns grow as you navigate
+
+| Start in your home directory | Enter a folder |
+| --- | --- |
+| ![One column listing the home directory](docs/screenshots/one-column.png) | ![Two columns showing Wallpapers and its Aether folder](docs/screenshots/two-columns.png) |
+
+Entering `Aether` adds the third column shown above. The popup grows with the
+path, then scrolls horizontally when it reaches the screen's available width.
 
 ## Features
 
@@ -182,9 +193,9 @@ See [`SPEC.md`](SPEC.md) for the interaction contract and implementation notes.
 - The behavioral QML suite passed. Desktop checks covered the top, left and
   right bars, deep navigation, screen overflow and a compact filtered result.
 - The [Marketplace static checker](https://plugins.omarchy.org/publish.html)
-  reported zero errors and no vertical-layout warning. Its only remaining note
-  was the optional absence of a root preview image. This is a static result,
-  not Marketplace listing approval.
+  now reports zero errors and zero warnings, with the supplied three-column
+  screenshot as its root `preview.png`. This is a static result, not Marketplace
+  listing approval.
 
 ### Known limitation
 
