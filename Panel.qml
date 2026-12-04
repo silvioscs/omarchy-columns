@@ -22,12 +22,15 @@ Panel {
 
   readonly property string homePath: Quickshell.env("HOME") || "/"
   readonly property int columnGap: Style.space(6)
-  readonly property int desiredContentWidth: Style.space(570)
-  readonly property int desiredContentHeight: Style.space(430)
+  readonly property int preferredColumnWidth: Style.space(230)
+  readonly property int desiredContentWidth: root.columns.length * root.preferredColumnWidth
+    + Math.max(0, root.columns.length - 1) * root.columnGap
+  property int desiredListHeight: Style.spacing.popupRowHeight + Style.space(8)
+  readonly property int filterFooterHeight: root.filter !== "" ? Style.space(30) : 0
+  readonly property int desiredContentHeight: root.desiredListHeight + root.filterFooterHeight
 
-  // The column list and its selection are parallel arrays. Replacing them,
-  // rather than mutating in place, is what makes the Repeater and the row
-  // highlights update.
+  // Replacing these parallel arrays updates bindings; syncColumns applies
+  // only the changed suffix to the delegate model.
   property var columns: [root.homePath]
   property var selection: [""]
   property int activeColumn: 0
@@ -36,10 +39,25 @@ Panel {
   // first entry as soon as FolderListModel finishes loading it.
   property int pendingSelectFirst: -1
 
-  readonly property real columnWidth: Math.max(
-    Style.space(120),
-    Math.floor((columnsFlick.width - root.columnGap * 2) / 3)
-  )
+  readonly property real columnWidth: Math.min(root.preferredColumnWidth, columnsFlick.width)
+
+  function syncColumns() {
+    var common = 0
+    while (common < columnModel.count && common < root.columns.length
+           && columnModel.get(common).directoryPath === root.columns[common]) common++
+    if (columnModel.count > common) columnModel.remove(common, columnModel.count - common)
+    for (var i = common; i < root.columns.length; i++)
+      columnModel.append({ directoryPath: root.columns[i] })
+  }
+
+  function updateContentHeight() {
+    var height = Style.spacing.popupRowHeight + Style.space(8)
+    for (var i = 0; i < columnRepeater.count; i++) {
+      var pane = columnRepeater.itemAt(i)
+      if (pane) height = Math.max(height, pane.implicitHeight)
+    }
+    root.desiredListHeight = height
+  }
 
   function activePane() {
     return columnRepeater.itemAt(root.activeColumn)
@@ -91,6 +109,12 @@ Panel {
   function selectRow(column, rowIndex) {
     var pane = columnRepeater.itemAt(column)
     if (!pane || rowIndex < 0 || rowIndex >= pane.entries.length) return
+    // Selecting a different branch invalidates every descendant column.
+    if (root.selection[column] !== pane.entries[rowIndex].name) {
+      root.pendingSelectFirst = -1
+      root.columns = root.columns.slice(0, column + 1)
+      root.selection = root.selection.slice(0, column + 1)
+    }
     if (column !== root.activeColumn) root.filter = ""
     root.activeColumn = column
     setSelection(column, pane.entries[rowIndex].name)
@@ -160,10 +184,12 @@ Panel {
     var entry = selectedEntry()
     if (!entry || !entry.isDir) return
     root.filter = ""
-    root.columns = root.columns.slice(0, root.activeColumn + 1).concat([entry.path])
+    var nextColumn = root.activeColumn + 1
+    root.pendingSelectFirst = nextColumn
     root.selection = root.selection.slice(0, root.activeColumn + 1).concat([""])
-    root.activeColumn = root.activeColumn + 1
-    root.pendingSelectFirst = root.activeColumn
+    root.columns = root.columns.slice(0, root.activeColumn + 1).concat([entry.path])
+    root.activeColumn = nextColumn
+    Qt.callLater(function() { root.applyPendingSelectFirst(nextColumn) })
   }
 
   function goBack() {
@@ -263,7 +289,14 @@ Panel {
     if (opened) resetBrowser()
   }
   onActiveColumnChanged: Qt.callLater(root.ensureColumnVisible)
-  onColumnsChanged: Qt.callLater(root.ensureColumnVisible)
+  onColumnsChanged: {
+    syncColumns()
+    Qt.callLater(root.ensureColumnVisible)
+    Qt.callLater(root.updateContentHeight)
+  }
+  Component.onCompleted: syncColumns()
+
+  ListModel { id: columnModel }
 
   KeyboardPanel {
     id: popup
@@ -273,9 +306,10 @@ Panel {
     open: root.opened
     focusTarget: keyArea
     contentWidth: popup.fittedContentWidth(
-      root.desiredContentWidth + popup.padding * 2 + Style.space(4)
+      root.desiredContentWidth + popup.padding * 2
+        + Border.left(popup.borderSpec) + Border.right(popup.borderSpec)
     )
-    contentHeight: popup.fittedContentHeight(root.desiredContentHeight, Style.space(680))
+    contentHeight: popup.fittedContentHeight(root.desiredContentHeight)
 
     FocusScope {
       id: keyArea
@@ -286,13 +320,17 @@ Panel {
 
       Flickable {
         id: columnsFlick
+        objectName: "columnsViewport"
         anchors.fill: parent
+        anchors.bottomMargin: root.filterFooterHeight
         contentWidth: columnsRow.width
         contentHeight: height
         flickableDirection: Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentWidth > width
         clip: true
+        onWidthChanged: Qt.callLater(root.ensureColumnVisible)
+        onContentWidthChanged: Qt.callLater(root.ensureColumnVisible)
 
         Behavior on contentX {
           NumberAnimation {
@@ -304,20 +342,27 @@ Panel {
 
         Row {
           id: columnsRow
+          width: implicitWidth
           height: columnsFlick.height
           spacing: root.columnGap
 
           Repeater {
             id: columnRepeater
-            model: root.columns
+            // Incremental changes retain panes and their asynchronous listings.
+            model: columnModel
+            onItemAdded: function(index, item) {
+              Qt.callLater(root.updateContentHeight)
+              Qt.callLater(root.ensureColumnVisible)
+            }
+            onItemRemoved: Qt.callLater(root.updateContentHeight)
 
             delegate: ColumnPane {
               required property int index
-              required property string modelData
+              required property string directoryPath
 
               width: root.columnWidth
               height: columnsRow.height
-              path: modelData
+              path: directoryPath
               columnIndex: index
               active: index === root.activeColumn
               selectedName: root.selection[index] || ""
@@ -325,7 +370,11 @@ Panel {
               emptyText: strings.t("panel.empty", "Empty folder")
 
               Component.onCompleted: root.applyPendingSelectFirst(index)
-              onEntriesChanged: root.applyPendingSelectFirst(index)
+              onEntriesChanged: {
+                root.applyPendingSelectFirst(index)
+                Qt.callLater(root.updateContentHeight)
+              }
+              onImplicitHeightChanged: Qt.callLater(root.updateContentHeight)
               onRowClicked: function(rowIndex) { root.selectRow(columnIndex, rowIndex) }
               onRowActivated: function(rowIndex) { root.activateRow(columnIndex, rowIndex) }
             }
@@ -333,9 +382,7 @@ Panel {
         }
       }
 
-      // The only piece of chrome in the popup: what is being filtered. It
-      // floats over the bottom of the active column so the fixed popup size
-      // never changes while typing.
+      // Reserve a footer while filtering so even a one-row result stays clear.
       Rectangle {
         anchors.left: parent.left
         anchors.bottom: parent.bottom

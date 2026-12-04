@@ -21,6 +21,7 @@ Item {
   property var entries: []
 
   readonly property int rowHeight: Style.spacing.popupRowHeight
+  implicitHeight: Math.max(1, root.entries.length) * root.rowHeight + Style.space(8)
 
   signal rowClicked(int rowIndex)
   signal rowActivated(int rowIndex)
@@ -63,8 +64,16 @@ Item {
     entries = []
     rebuild()
   }
-  onSelectedNameChanged: Qt.callLater(root.ensureVisible)
-  onEntriesChanged: Qt.callLater(root.ensureVisible)
+  // A child timer is canceled with its pane when navigation removes it.
+  onSelectedNameChanged: revealSelection.restart()
+  onEntriesChanged: revealSelection.restart()
+  onHeightChanged: revealSelection.restart()
+
+  Timer {
+    id: revealSelection
+    interval: 0
+    onTriggered: root.ensureVisible()
+  }
 
   FolderListModel {
     id: folderModel

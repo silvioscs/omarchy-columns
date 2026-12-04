@@ -2,7 +2,7 @@
 
 A keyboard-driven column file browser for the [Omarchy](https://omarchy.org/)
 bar. The bar only shows a small localized label (`Files` / `Arquivos`); the
-popup opens a three-column browser that starts in your home directory.
+popup starts with one column in your home directory and grows as you navigate.
 
 No sidebar, no breadcrumbs, no preview. Just columns, the keyboard, and the
 files.
@@ -10,7 +10,10 @@ files.
 ## Features
 
 - Starts in `$HOME` and can walk up to `/`.
-- Three fixed-width columns with horizontal scrolling as you go deeper.
+- Columns open on demand, with no depth limit. The popup grows to fit them
+  until it reaches the available screen width, then scrolls to the active column.
+- Height follows the tallest open listing, capped by the available screen height;
+  longer lists scroll vertically.
 - Folders first, then files, both sorted A–Z (case-insensitive).
 - Hidden files are not shown.
 - Type to filter the active column (case-insensitive); the columns to the right
@@ -58,7 +61,7 @@ omarchy bar move omarchy-columns --section right
 Add this line to `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.bind("SUPER + ALT + E", "Columns", { panel = "omarchy-columns" })
+o.bind("SUPER + E", "Columns", { panel = "omarchy-columns" })
 ```
 
 Then reload Hyprland:
@@ -67,8 +70,15 @@ Then reload Hyprland:
 hyprctl reload
 ```
 
-`SUPER + ALT + E` is free on a stock Omarchy install. Change the key if it is
-already used on your machine.
+Check for conflicts first with `omarchy menu keybindings --print`. `SUPER + E`
+was free on the installation used to develop this version. If you prefer a
+modifier, `SUPER + CTRL + SHIFT + E` is a left-hand alternative; check it on your
+machine too. `SUPER + CTRL + E` and `SUPER + SHIFT + E` are already assigned to
+emojis and email on a standard Omarchy setup.
+
+Replace the old Columns binding rather than keeping both. If your chosen key
+already has an action, use `o.rebind(...)` instead of `o.bind(...)` to replace it.
+After reloading, run `hyprctl configerrors` and confirm the output is empty.
 
 The panel can also be driven from the command line:
 
@@ -117,8 +127,22 @@ fall back to English.
 omarchy plugin validate ~/.config/omarchy/plugins/omarchy-columns
 ```
 
+Run the behavioral QML regressions (requires Qt Quick Test and `qmltestrunner`):
+
+```bash
+bash tests/run.sh
+```
+
+The suite runs the real browser and asynchronous directory models offscreen,
+using a small replacement for the Omarchy host surface. Validate the installed
+panel visually as well, since the host's screen geometry is covered on desktop.
+
 See [`SPEC.md`](SPEC.md) for the interaction contract and implementation notes.
 
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+
+## Origem
+
+Criado 100% com carinho e IA.

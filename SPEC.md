@@ -25,17 +25,20 @@ least amount of chrome.
 
 ## Layout
 
-- Fixed popup size: roughly three columns wide and one browser page tall,
-  fitted to the screen by `KeyboardPanel`.
+- The popup starts one column wide and adds columns on demand. Each column
+  prefers 230 style-scaled pixels; `KeyboardPanel` caps the card to the monitor.
+- Height follows the tallest open listing (at least one row), capped only by
+  the available monitor height. Each long list scrolls vertically.
 - Each column has its own list, selection, and scroll position.
 - Opening a folder adds a new column to the right. Going back removes the
   current column.
-- When more than three columns are open, the view scrolls horizontally so the
-  active column stays visible.
+- There is no depth limit. When the columns exceed the screen width, the view
+  scrolls horizontally to keep the entire active column visible, after layout.
+- An incremental list model preserves existing panes and their asynchronous models
+  when a new column is appended.
 - The active column is marked with a subtle border.
-- The only chrome is a floating filter badge in the bottom-left corner while a
-  filter is active. It overlays the content so the popup never resizes while
-  typing.
+- The only chrome is a filter badge in a reserved footer while a filter is
+  active. It cannot overlap even a one-row result; filtering can resize the popup.
 
 ## Directory listing
 
@@ -80,7 +83,8 @@ Details:
 
 ## Mouse
 
-- Click a row to select it and make its column active.
+- Click a row to select it and make its column active. Selecting a different
+  entry in an ancestor column discards its stale descendants.
 - Double-click a row to open it.
 - The wheel scrolls the column list; the horizontal view follows the active
   column automatically.
@@ -133,11 +137,24 @@ owns the `omarchy-columns` target:
 The shell also routes `omarchy-shell shell toggle omarchy-columns` through the
 live bar widget, which is what the recommended Hyprland binding uses.
 
+## Regression coverage
+
+`bash tests/run.sh` runs the production panel and directory columns against real
+temporary directories with Qt Quick Test. The host surface and styling are test
+doubles; directory loading, filtering, navigation, selection, launching arguments
+and list geometry use the production components. Tests cover more than three
+levels, screen-width overflow, contraction, short/tall/empty lists, branch
+changes, literal filenames and desktop handoff. Actual Omarchy geometry and the
+global shortcut must also be checked on the installed desktop.
+
+See [issue #1](https://github.com/silvioscs/omarchy-columns/issues/1) for the
+adaptive-layout specification and acceptance scope.
+
 ## Validation checklist
 
 - [x] `omarchy plugin validate` passes.
 - [x] Opens from the bar label and from IPC.
-- [x] Opens with `SUPER + ALT + E` (registered in Hyprland).
+- [x] Opens with `SUPER + E` (registered in Hyprland).
 - [x] Starts in `$HOME`.
 - [x] Folders first, then files, case-insensitive A–Z.
 - [x] Hidden files are absent.

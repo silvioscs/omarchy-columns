@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "omarchy-columns",
   "name": "Columns",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Silvio",
   "license": "MIT",
   "description": "A keyboard-driven column file browser for the Omarchy bar.",
