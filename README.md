@@ -1,10 +1,10 @@
 # Columns for Omarchy
 
 A keyboard-driven column file browser for the [Omarchy](https://omarchy.org/)
-bar. The bar only shows a small localized label (`Files` / `Arquivos`); the
-popup starts with one column in your home directory and grows as you navigate.
-On left/right bars, a compact folder icon replaces the label and follows the
-bar's width, theme and transparent foreground. The popup works on every edge.
+bar. Top/bottom bars show a small localized label (`Files` / `Arquivos`);
+left/right bars show a compact folder icon that follows the bar's width and
+foreground color. The popup starts with one column in your home directory and
+grows as you navigate.
 
 No sidebar, no breadcrumbs, no preview. Just columns, the keyboard, and the
 files.
@@ -22,14 +22,18 @@ files.
   are discarded.
 - Opens in the desktop's normal tools: folders in a new Nautilus window, files
   through `xdg-open`.
-- Localized through Omarchy's own translation catalogs (English and Brazilian
-  Portuguese included).
+- English and Brazilian Portuguese catalogs, loaded through Omarchy's
+  translation component and following the shell's selected language.
 
 ## Requirements
 
-- Omarchy 4.5 or newer (Quickshell shell).
+- Omarchy 4.5 or newer with the Quickshell shell and its public plugin API.
 - `nautilus`, `xdg-open` and `uwsm-app` available on `PATH` (all standard on
   Omarchy).
+
+Version **0.2.1** was tested on **Omarchy 4.5.0-3 / Qt 6.12.0**. Compatibility
+with 4.6+ follows the documented public shell contract and the Marketplace's
+current static checker; it has not been tested on a running 4.6 installation.
 
 ## Install
 
@@ -52,11 +56,21 @@ omarchy plugin enable omarchy-columns
 omarchy restart shell
 ```
 
-The widget lands in the right section of the bar by default. Move it with:
+The manifest defaults to the right section; an interactive installation may let
+you choose another section. Move it later with:
 
 ```bash
 omarchy bar move omarchy-columns --section right
 ```
+
+## Update
+
+```bash
+omarchy plugin update omarchy-columns
+```
+
+The command shows the diff and asks before updating. Local modifications can
+prevent a fast-forward update; preserve your edits before resolving them.
 
 ## Shortcut
 
@@ -109,8 +123,14 @@ omarchy-shell shell toggle omarchy-columns
 | Type | Filter the active column |
 | `Esc` | Clear the filter; press again to close |
 
-Mouse: click selects, double-click opens, and the wheel scrolls through the
-columns.
+Mouse: click selects; choosing a different entry in an ancestor column discards
+its descendants. Double-click opens the destination in its normal application.
+The wheel scrolls within a directory; the horizontal viewport can be dragged
+and follows the active column during keyboard navigation.
+
+Typing filters the active column and can reduce the popup's height. The filter
+indicator has its own footer so it does not cover a one-row result. `Backspace`
+navigates back; use `Esc` to clear the filter.
 
 Folders are opened in a new Nautilus window. Files are handed to the desktop's
 default application through `xdg-open`. The popup closes once a destination is
@@ -125,13 +145,25 @@ fall back to English.
 
 ## Development
 
+From an installed checkout, run the shell and QML checks:
+
 ```bash
-omarchy plugin validate ~/.config/omarchy/plugins/omarchy-columns
+PLUGIN_DIR="$HOME/.config/omarchy/plugins/omarchy-columns"
+omarchy plugin validate "$PLUGIN_DIR"
+qmllint -I "$OMARCHY_PATH/shell" "$PLUGIN_DIR"/*.qml
+omarchy-shell shell rescanPlugins && omarchy plugin list --json
 ```
+
+On Arch, `qmllint` may be installed at `/usr/lib/qt6/bin/qmllint` without being
+on `PATH`; use that executable or add `/usr/lib/qt6/bin` to your command's path.
+If plugin reload exceeds the shell's default IPC timeout, set
+`OMARCHY_SHELL_IPC_TIMEOUT=30s` before the commands. Restart the shell if saved
+QML changes have not taken effect.
 
 Run the behavioral QML regressions (requires Qt Quick Test and `qmltestrunner`):
 
 ```bash
+cd "$PLUGIN_DIR"
 bash tests/run.sh
 ```
 
@@ -140,6 +172,25 @@ using a small replacement for the Omarchy host surface. Validate the installed
 panel visually as well, since the host's screen geometry is covered on desktop.
 
 See [`SPEC.md`](SPEC.md) for the interaction contract and implementation notes.
+
+### Validation status — 4 December 2026
+
+- All three shell/QML commands above exited with code 0 for version 0.2.1.
+- `qmllint` reported zero errors, with remaining warnings about standalone
+  `qs.*` import resolution, dynamic properties and component context. These
+  warnings were not suppressed; exit code 0 does not mean warning-free output.
+- The behavioral QML suite passed. Desktop checks covered the top, left and
+  right bars, deep navigation, screen overflow and a compact filtered result.
+- The [Marketplace static checker](https://plugins.omarchy.org/publish.html)
+  reported zero errors and no vertical-layout warning. Its only remaining note
+  was the optional absence of a root preview image. This is a static result,
+  not Marketplace listing approval.
+
+### Known limitation
+
+An additional exploratory test found that a directory containing `#` in its
+name did not load. The cause remains undiagnosed; that case is not covered by
+the passing regression suite.
 
 ## Remove
 

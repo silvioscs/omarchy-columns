@@ -3,9 +3,13 @@
 ## Purpose
 
 `omarchy-columns` is an Omarchy bar widget that opens a keyboard-first column
-file browser. It is intentionally small: a single localized label on the bar and
-a popup with directory columns. The goal is fast keyboard navigation with the
-least amount of chrome.
+file browser. It is intentionally small: a localized label on horizontal bars,
+a folder icon on vertical bars, and a popup with directory columns. The goal is
+fast keyboard navigation with the least amount of chrome.
+
+This document describes version **0.2.1**. The public shell contract is the
+compatibility target for Omarchy 4.5 / 4.6+; runtime evidence currently comes
+from Omarchy 4.5.0-3 with Qt 6.12.0.
 
 ## Non-goals
 
@@ -28,6 +32,30 @@ least amount of chrome.
 - The browser starts at `$HOME` each time the popup opens, falling back to `/`
   when `HOME` is unavailable.
 - The popup stays loaded while the shell runs; opening and closing reuses it.
+
+## Shell integration contract
+
+- The widget extends `Ui.BarWidget`, with a qualified `qs.Ui` import to avoid
+  ambiguity with the entry point's own filename. Its `bar`, `settings`,
+  `vertical`, `barSize` and `fixedEdge` values follow the installed base API.
+- The host supplies the public `PluginBarApi` facade. The plugin does not look
+  up other plugins' services or depend on raw host-Bar or registry internals.
+- `WidgetButton` inherits the host's foreground, font and active-color handling,
+  including transparent bars. The browser's palette references use
+  `Commons.Color`, qualified for Qt 6.12; sizing and motion use `Style` tokens.
+- The widget forwards `open`, `close`, `opened` and popout-switch behavior to
+  its panel. The panel receives the current bar facade, settings and button
+  anchor after loading and when injected properties change.
+- The browser runs inside the existing `omarchy-shell` process. It does not
+  start another Quickshell instance.
+- The manifest declares schema version 1, the bar-widget entry point and a
+  valid `right` default section. Keep the existing plugin ID to preserve
+  installed placements and shortcuts.
+
+References: [shell contract](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md)
+and the installed `shell/Ui/PluginBarApi.qml`, `BarWidget.qml`, `WidgetButton.qml`
+and `KeyboardPanel.qml`. The reference documentation is not included in every
+installed Omarchy package; inspect local runtime APIs before changing code.
 
 ## Layout
 
@@ -92,8 +120,8 @@ Details:
 - Click a row to select it and make its column active. Selecting a different
   entry in an ancestor column discards its stale descendants.
 - Double-click a row to open it.
-- The wheel scrolls the column list; the horizontal view follows the active
-  column automatically.
+- The wheel scrolls within a directory. The horizontal viewport can be dragged
+  when its content exceeds its width and follows the active column after layout.
 
 ## Destinations
 
@@ -125,7 +153,7 @@ always opens the default location.
 | File | Responsibility |
 | --- | --- |
 | `manifest.json` | Omarchy plugin metadata and bar-widget entry point |
-| `BarWidget.qml` | Bar label, popup loader, injection, IPC target |
+| `BarWidget.qml` | Horizontal label / vertical icon, popup loader, facade injection, IPC target |
 | `Panel.qml` | Popup, browser state machine, keyboard handling, launching |
 | `ColumnPane.qml` | One directory column: model, filtering, sorting, rows |
 | `i18n/en.json` | English strings |
@@ -153,22 +181,46 @@ levels, screen-width overflow, contraction, short/tall/empty lists, branch
 changes, literal filenames and desktop handoff. Actual Omarchy geometry and the
 global shortcut must also be checked on the installed desktop.
 
+The automated cases are:
+
+1. Navigate through five columns with spaces and accented names, preserve the
+   initial pane, keep the active column visible under width overflow, then
+   return and shrink the viewport.
+2. Filter to a short result without overlapping the footer, enter an empty
+   folder, navigate a 40-row list, filter to no matches and clear the filter.
+3. Select a different ancestor branch, handle an HTML-shaped filename literally,
+   and verify the file handoff arguments and panel closure.
+
+The launch helper is a spy in this suite: it verifies the argument vector, not
+the behavior of a real Nautilus window or external file handler. The host
+surface is also a test double; it does not certify real screen anchoring.
+
 See [issue #1](https://github.com/silvioscs/omarchy-columns/issues/1) for the
 adaptive-layout specification and acceptance scope.
 
-## Validation checklist
+## Validation evidence — 4 December 2026
 
-- [x] `omarchy plugin validate` passes.
-- [x] Opens from the bar label and from IPC.
-- [x] Opens with `SUPER + E` (registered in Hyprland).
-- [x] Starts in `$HOME`.
-- [x] Folders first, then files, case-insensitive A–Z.
-- [x] Hidden files are absent.
-- [x] `→` opens the next column and selects its first row.
-- [x] `←` / `Backspace` collapse columns and then walk up to `/`.
-- [x] `↑` / `↓`, `Home` / `End`, `PageUp` / `PageDown` move the selection.
-- [x] Typing filters case-insensitively and trims columns to the right.
-- [x] `Esc` clears the filter, then closes the popup.
-- [x] `Enter` opens a folder in Nautilus and a file through `xdg-open`.
-- [x] The popup closes after opening a destination.
-- [x] Horizontal scrolling follows deeper columns.
+These are results for version 0.2.1, not a guarantee for every future shell
+release or configuration. Reproduction commands are in the README.
+
+| Check | Recorded result |
+| --- | --- |
+| `omarchy plugin validate` | Exit 0 |
+| `qmllint` 6.12.0 with `-I "$OMARCHY_PATH/shell"` | Exit 0; zero errors, 87 warnings about imports, dynamic properties and component context |
+| Supplementary lint with the real shell modules mapped to `qs` | Exit 0; 40 remaining property/context warnings |
+| `rescanPlugins` followed by `omarchy plugin list --json` | Exit 0; plugin discovered and enabled, using `OMARCHY_SHELL_IPC_TIMEOUT=30s` |
+| Behavioral QML suite | Three test cases passed, plus initialization and cleanup |
+| Installed desktop | Top-bar label; left/right folder icon and popup placement; original bar configuration restored |
+| Navigation and sizing | Geonav reached in the fourth column; ten-column overflow kept the active column visible; compact filtered result and screen height limit checked |
+| Marketplace's current static checker | Zero errors; vertical-layout warning removed; only optional missing-preview note remained |
+
+The static Marketplace result does not mean a listing has been approved or
+verified by its maintainers. A running Omarchy 4.6+ installation and bottom-bar
+placement have not been visually tested in this validation pass.
+
+## Known limitation
+
+An exploratory check of a directory containing `#` in its name did not load
+the listing. The cause has not been diagnosed, and no regression or Qt-specific
+cause has been established. The delivered suite covers spaces and accents,
+but does not cover that case.
