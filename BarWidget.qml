@@ -1,13 +1,12 @@
 import QtQuick
-import Quickshell
 import Quickshell.Io
 import qs.Commons
-import qs.Ui
+import qs.Ui as Ui
 
-// Bar entry point for the column browser. The label is the only thing on the
-// bar; the popup and all navigation live in Panel.qml, loaded once and kept
+// A label on horizontal bars, a compact folder on vertical bars. The popup
+// and all navigation live in Panel.qml, loaded once and kept
 // alive so reopening is instant.
-BarWidget {
+Ui.BarWidget {
   id: root
   moduleName: "omarchy-columns"
 
@@ -78,12 +77,17 @@ BarWidget {
     function toggle(): void { root.togglePanel() }
   }
 
-  WidgetButton {
+  Ui.WidgetButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.label
+    text: root.vertical ? "\uf07b" : root.label
     labelVisible: true
+    // Match the host's cross-axis size; use the shell's normal icon slot on
+    // left/right bars. There is no inline expansion to anchor to fixedEdge:
+    // KeyboardPanel positions the popup from this button on every bar edge.
+    fixedWidth: root.vertical ? root.barSize : -1
+    fixedHeight: root.vertical ? Style.bar.iconSlot : -1
     active: root.opened
     tooltipText: strings.t("bar.tooltip", "Browse files by columns")
 

@@ -3,6 +3,8 @@
 A keyboard-driven column file browser for the [Omarchy](https://omarchy.org/)
 bar. The bar only shows a small localized label (`Files` / `Arquivos`); the
 popup starts with one column in your home directory and grows as you navigate.
+On left/right bars, a compact folder icon replaces the label and follows the
+bar's width, theme and transparent foreground. The popup works on every edge.
 
 No sidebar, no breadcrumbs, no preview. Just columns, the keyboard, and the
 files.
@@ -138,6 +140,14 @@ using a small replacement for the Omarchy host surface. Validate the installed
 panel visually as well, since the host's screen geometry is covered on desktop.
 
 See [`SPEC.md`](SPEC.md) for the interaction contract and implementation notes.
+
+## Remove
+
+```bash
+omarchy plugin remove omarchy-columns
+```
+
+Remove its shortcut from `~/.config/hypr/bindings.lua` if you added one.
 
 ## License
 

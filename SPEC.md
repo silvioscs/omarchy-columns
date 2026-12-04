@@ -19,6 +19,12 @@ least amount of chrome.
 - Plugin id: `omarchy-columns`.
 - Kind: `bar-widget`.
 - Bar label: `bar.label` from the translation catalog.
+- On vertical bars, the bar entry uses a theme-colored folder glyph instead of
+  the wide label. Its width follows `BarWidget.barSize` and its height follows
+  `Style.bar.iconSlot`; the inherited `vertical` property comes from PluginBarApi.
+- The entry has no inline drawer or expanding label on vertical bars, so its
+  `fixedEdge` does not change its content alignment. KeyboardPanel handles popup
+  anchoring for top, bottom, left and right bars through the public bar facade.
 - The browser starts at `$HOME` each time the popup opens, falling back to `/`
   when `HOME` is unavailable.
 - The popup stays loaded while the shell runs; opening and closing reuses it.
