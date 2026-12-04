@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy-columns",
+  "name": "Columns",
+  "version": "0.1.0",
+  "author": "Silvio",
+  "license": "MIT",
+  "description": "A keyboard-driven column file browser for the Omarchy bar.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Columns",
+    "description": "Browse files and folders in keyboard-driven columns.",
+    "category": "Files",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  },
+  "homepage": "https://github.com/silvioscs/omarchy-columns"
+}
