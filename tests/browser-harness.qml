@@ -78,20 +78,20 @@ ShellRoot {
         case 0:
           if (!ready()) return
           root.originalPane = pane
-          click("Google Drive")
+          click("Folder A")
           next(); break
         case 1:
           if (!ready()) return
           check(browser.columns.length === 2, "Single click must open second column")
-          click("Contratos"); next(); break
+          click("Folder B"); next(); break
         case 2:
           if (!ready()) return
-          click("Geonav"); next(); break
+          click("Folder C"); next(); break
         case 3:
           if (!ready()) return
           check(browser.columns.length === 4, "Mouse navigation beyond three columns")
           // A second click on the same ancestor must not append duplicates.
-          browser.clickRow(0, originalPane.indexOf("Google Drive"))
+          browser.clickRow(0, originalPane.indexOf("Folder A"))
           check(browser.columns.length === 4, "Repeated folder click duplicated columns")
           next(); break
         case 4:
@@ -162,10 +162,10 @@ ShellRoot {
           next(); break
         case 17:
           if (!ready()) return
-          var folderRow = itemNamed(pane, "entry-Google Drive")
+          var folderRow = itemNamed(pane, "entry-Folder A")
           input.mouseDoubleClickSequence(folderRow, folderRow.width / 2, folderRow.height / 2)
           check(!browser.opened, "Double click must open the folder")
-          check(Util.launched[2] === "nautilus" && Util.launched[4] === fixture + "/Google Drive", "Double click opened a child instead of clicked folder")
+          check(Util.launched[2] === "xdg-open" && Util.launched[3] === fixture + "/Folder A", "Double click opened a child instead of clicked folder")
           next(); break
         case 18:
           console.log("COLUMNS_TEST_PASS heartbeat=" + heartbeat + " maxGapMs=" + longestBeat)

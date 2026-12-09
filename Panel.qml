@@ -266,10 +266,9 @@ Panel {
 
   function commitEntry(entry) {
     root.close()
-    if (entry.isDir)
-      Util.execArgv(["uwsm-app", "--", "nautilus", "--new-window", entry.path])
-    else
-      Util.execArgv(["uwsm-app", "--", "xdg-open", entry.path])
+    // The directory MIME association follows Folio, Nautilus, or another
+    // configured manager. Pass the exact destination as one argument.
+    Util.execArgv(["uwsm-app", "--", "xdg-open", entry.path])
   }
 
   function handleKey(event) {

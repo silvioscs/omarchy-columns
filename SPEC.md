@@ -7,7 +7,7 @@ file browser. It is intentionally small: a localized label on horizontal bars,
 a folder icon on vertical bars, and a popup with directory columns. The goal is
 fast keyboard navigation with the least amount of chrome.
 
-This document describes version **0.3.0**. The public shell contract is the
+This document describes version **0.3.1**. The public shell contract is the
 compatibility target for Omarchy 4.5 / 4.6+ and Qt 6.12. Current validation runs
 on Omarchy 4.6.0-1 / Qt 6.12.1; the previous release was tested on 4.5.0-3.
 
@@ -16,7 +16,7 @@ on Omarchy 4.6.0-1 / Qt 6.12.1; the previous release was tested on 4.5.0-3.
 - No sidebar, toolbar, breadcrumb bar, or file preview.
 - No file operations (copy, rename, delete, drag and drop).
 - No hidden files or "show hidden" setting.
-- No replacement for Nautilus; it is a launcher and navigator.
+- No replacement for the configured file manager; it is a launcher and navigator.
 
 ## Entry point and state
 
@@ -118,8 +118,7 @@ installed Omarchy package; inspect local runtime APIs before changing code.
 Details:
 
 - Going up from the first column keeps the child directory selected in the
-  parent listing (for example `~` → `/home` selects `scs`, then `/home` → `/`
-  selects `home`).
+  parent listing; the folder just left remains selected when present on the page.
 - Typing a filter clears every column to the right of the active one and selects
   the first match in the active column.
 - `Backspace` is a navigation key, not a text-editing key, matching the
@@ -147,13 +146,15 @@ Details:
 When a destination is committed (Enter or double-click):
 
 1. The popup closes.
-2. A directory is opened in a new Nautilus window:
-   `uwsm-app -- nautilus --new-window <path>`.
-3. A file is opened with the desktop's default handler:
-   `uwsm-app -- xdg-open <path>`.
+2. The exact absolute destination path is passed as a single argument to
+   `uwsm-app -- xdg-open <path>`, for both directories and files.
+3. Directories follow the system's `inode/directory` association, including
+   `folio.desktop` and `org.gnome.Nautilus.desktop`. Files use their MIME handler.
+   The plugin neither changes this preference nor requires a particular manager.
 
-`omarchy-launch-nautilus` is not used because it ignores path arguments and
-always opens the default location.
+Window reuse or creation follows the configured application's normal behavior.
+The Omarchy `files` launcher is not used: it always launches Folio rather than
+following the user's directory association, and it does not forward the path.
 
 ## Localization
 
@@ -207,26 +208,30 @@ Coverage includes:
 1. Sorted pages forward/backward without duplicate entries, hidden-file exclusion,
    whole-directory filtering, empty/missing paths, literal names, and a lazy
    100,000-entry scan with a Python allocation peak below 1 MiB.
-2. Single mouse clicks through `Google Drive/Contratos/Geonav/nível #4`, five
-   columns, reusing an ancestor, width overflow, off-screen page eviction and back.
+2. Single mouse clicks through synthetic nested directories, five columns, reusing an ancestor, width overflow, off-screen page eviction and back.
 3. A real 10,000-file directory: 128-entry pages, keyboard paging, filtering to
    a match beyond the first page, rapid filter replacement and an event-loop
    heartbeat. A heartbeat gap of 1 second or more fails the test.
 4. Single-click file selection, file/folder double-click handoff arguments,
    popup closure and release of cached pages.
+5. The real `xdg-open` dispatcher with isolated XDG configuration: both Folio
+   and Nautilus registered, alternating the selected directory handler, and
+   a literal destination containing spaces, accents, quotes and `#` passed intact.
+   Test handlers record arguments; user preferences remain untouched.
 
-Desktop launch arguments are checked by a spy; this does not certify a real
-Nautilus window or external file handler. The host is also a test double, so
+Desktop launch arguments are checked by recording test handlers; this does not certify a real
+file-manager window or external file handler. The host is also a test double, so
 actual screen anchoring and global shortcut need installed-desktop checks.
 
 See [issue #1](https://github.com/silvioscs/omarchy-columns/issues/1) for the
 adaptive-layout acceptance scope. The [Marketplace human review](https://github.com/omacom/omarchy-plugin-marketplace/issues/16842#issuecomment-7428380496)
 flagged full-directory work on the shell thread in 0.2.1. The 0.3.0 reader
-addresses that concern; maintainer re-review is still required.
+addresses that concern. Approval and publication status for each snapshot are
+tracked in the submission.
 
 ## Validation evidence — 9 December 2026
 
-For version 0.3.0 on Omarchy 4.6.0-1 / Qt 6.12.1:
+For version 0.3.1 on Omarchy 4.6.0-1 / Qt 6.12.1:
 
 | Check | Result |
 | --- | --- |
@@ -234,13 +239,16 @@ For version 0.3.0 on Omarchy 4.6.0-1 / Qt 6.12.1:
 | `qmllint -I "$OMARCHY_PATH/shell" *.qml` | Exit 0, zero errors; standalone import/property warnings remain |
 | `rescanPlugins` and `plugin list --json` | Exit 0, Columns discovered and enabled; IPC timeout set to 30s |
 | Python and offscreen Quickshell suite | Passed, including real 10,000-file paging/search and bounded allocations for 100,000 synthetic entries |
-| Installed mouse navigation | One click each through Google Drive, Contratos and Geonav; fourth column displayed |
+| Directory MIME dispatch | Folio and Nautilus both selected successfully in isolated configurations; exact path preserved |
+| Installed mouse navigation | Single-click navigation through nested directories; fourth column displayed |
 | Themed widget preview | Rendered with `omarchy agent look plugin` and visually inspected |
 | Marketplace static checker | Compatible: zero errors, zero warnings, four runtime QML files scanned, preview present |
 
-This pass does not repeat the previous release's vertical-bar placement tests
-or certify real desktop launchers through the offscreen spy. Maintainer listing
-approval remains separate from these results.
+An installed-panel folder launch was visually confirmed in Folio; the temporary
+window was closed afterward. Nautilus dispatch is covered by the recording test
+handler, not by a real Nautilus window. This pass does not repeat the previous
+release's vertical-bar placement tests. Maintainer listing approval remains
+separate from these results.
 
 ## Preview assets
 

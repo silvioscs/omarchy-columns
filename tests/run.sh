@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py' -v
-mkdir -p "$fixture/Google Drive/Contratos/Geonav/nível #4" "$fixture/Empty" "$fixture/Large"
-touch "$fixture/Google Drive/Contratos/Geonav/nível #4/documento.txt" "$fixture/<b>literal.txt"
+mkdir -p "$fixture/Folder A/Folder B/Folder C/nível #4" "$fixture/Empty" "$fixture/Large"
+touch "$fixture/Folder A/Folder B/Folder C/nível #4/documento.txt" "$fixture/<b>literal.txt"
 python3 - "$fixture/Large" <<'PY'
 import pathlib,sys
 root=pathlib.Path(sys.argv[1])

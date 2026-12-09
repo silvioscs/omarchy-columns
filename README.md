@@ -33,8 +33,8 @@ path, then scrolls horizontally when it reaches the screen's available width.
   Search covers the whole directory, not just the current page.
 - Type to filter the active column (case-insensitive); the columns to the right
   are discarded.
-- Opens in the desktop's normal tools: folders in a new Nautilus window, files
-  through `xdg-open`.
+- Opens folders in the configured file manager (including Folio and Nautilus)
+  and files in their default application through `xdg-open`.
 - English and Brazilian Portuguese catalogs, loaded through Omarchy's
   translation component and following the shell's selected language.
 
@@ -42,10 +42,10 @@ path, then scrolls horizontally when it reaches the screen's available width.
 
 - Omarchy 4.5 or newer with the Quickshell shell and its public plugin API.
 - Python 3 available as `python3` on `PATH`.
-- `nautilus`, `xdg-open` and `uwsm-app` available on `PATH` (all standard on
-  Omarchy).
+- `xdg-open` and `uwsm-app` available on `PATH`, and a registered file manager
+  such as Folio or Nautilus. Nautilus is optional.
 
-Version **0.3.0** targets Omarchy 4.5 / 4.6+ and Qt 6.12. The current
+Version **0.3.1** targets Omarchy 4.5 / 4.6+ and Qt 6.12. The current
 validation uses Omarchy 4.6.0-1 / Qt 6.12.1; the previous release was also tested on 4.5.0-3.
 
 ## Install
@@ -148,9 +148,19 @@ the popup's height. The filter
 indicator has its own footer so it does not cover a one-row result. `Backspace`
 navigates back; use `Esc` to clear the filter.
 
-Folders are opened in a new Nautilus window. Files are handed to the desktop's
-default application through `xdg-open`. The popup closes once a destination is
-opened.
+Folders and files are handed to the desktop's default applications through
+`xdg-open`. Folders follow the `inode/directory` association: Folio on a standard
+Omarchy 4.6 installation, or Nautilus when selected as the file manager. The
+manager decides whether to reuse a window or open a new one. The popup closes
+when the destination is handed off.
+
+Check the current file manager with:
+
+```bash
+xdg-mime query default inode/directory
+```
+
+The plugin follows the current association at launch time and does not change it.
 
 ## Localization
 
@@ -186,7 +196,9 @@ bash tests/run.sh
 The suite runs the production browser and its real directory-reader process
 offscreen, with a replacement for the Omarchy host surface and desktop launcher.
 It checks mouse navigation, large-directory paging and filtering, deep paths,
-cache eviction, and desktop handoff arguments. A separate memory regression
+cache eviction, and desktop handoff arguments. A dispatcher regression uses
+temporary desktop associations to verify both Folio and Nautilus without
+changing user preferences. A separate memory regression
 streams 100,000 synthetic entries and checks that the reader's Python allocation
 peak stays below 1 MiB. Validate the installed panel visually as well: the test
 host does not certify actual screen anchoring or external applications.
@@ -210,14 +222,17 @@ limitation is fixed by the new reader.
 
 ### Validation — 9 December 2026
 
-- Version 0.3.0: `omarchy plugin validate`, `qmllint` with the installed shell
+- Version 0.3.1: `omarchy plugin validate`, `qmllint` with the installed shell
   import path, and `rescanPlugins` followed by `plugin list --json` exited 0.
   QML lint has zero errors and still reports standalone import/property warnings.
 - Python and offscreen browser regressions passed, including a real 10,000-file
   directory and the bounded-allocation check with 100,000 synthetic entries.
-- Installed Omarchy 4.6.0-1 / Qt 6.12.1: single mouse clicks reached
-  `Google Drive/Contratos/Geonav` in the fourth column. The themed widget preview
+- Installed Omarchy 4.6.0-1 / Qt 6.12.1: single mouse clicks were verified
+  through nested directories, including a fourth column. The themed widget preview
   was also rendered and inspected. Vertical-bar behavior is unchanged from 0.2.1.
+- A folder opened from the installed panel was visually confirmed in Folio.
+- Directory dispatch passed with Folio and Nautilus selected in isolated MIME
+  configurations, including literal paths with spaces, accents, quotes and `#`.
 - The Marketplace's current static checker reports zero errors and zero warnings.
 
 ### Marketplace review
@@ -225,8 +240,9 @@ limitation is fixed by the new reader.
 The [human review on submission #16842](https://github.com/omacom/omarchy-plugin-marketplace/issues/16842#issuecomment-7428380496)
 flagged full-directory copying and retained ancestor models in version 0.2.1.
 Version 0.3.0 addresses that behavior with the bounded reader and page eviction.
-The submission still requires maintainer re-review; local validation and the
-Marketplace static checker do not constitute listing approval.
+Marketplace approval applies to a specific snapshot. See the submission for
+its current approval and publication status; local checks alone do not grant
+listing approval.
 
 ## Remove
 
