@@ -36,7 +36,7 @@ Panel {
   property int activeColumn: 0
   property string filter: ""
   // Set when a folder is opened with Right so the new column can highlight its
-  // first entry as soon as FolderListModel finishes loading it.
+  // first entry as soon as its directory page finishes loading.
   property int pendingSelectFirst: -1
 
   readonly property real columnWidth: Math.min(root.preferredColumnWidth, columnsFlick.width)
@@ -72,7 +72,7 @@ Panel {
 
   function selectedEntry() {
     var pane = activePane()
-    if (!pane) return null
+    if (!pane || pane.loading) return null
     var row = pane.indexOf(root.selection[root.activeColumn])
     return row >= 0 ? pane.entries[row] : null
   }
@@ -109,20 +109,45 @@ Panel {
   function selectRow(column, rowIndex) {
     var pane = columnRepeater.itemAt(column)
     if (!pane || rowIndex < 0 || rowIndex >= pane.entries.length) return
+    var name = pane.entries[rowIndex].name
     // Selecting a different branch invalidates every descendant column.
-    if (root.selection[column] !== pane.entries[rowIndex].name) {
+    if (root.selection[column] !== name) {
       root.pendingSelectFirst = -1
       root.columns = root.columns.slice(0, column + 1)
       root.selection = root.selection.slice(0, column + 1)
     }
     if (column !== root.activeColumn) root.filter = ""
     root.activeColumn = column
-    setSelection(column, pane.entries[rowIndex].name)
+    setSelection(column, name)
+  }
+
+  function clickRow(column, rowIndex) {
+    var pane = columnRepeater.itemAt(column)
+    if (!pane || rowIndex < 0 || rowIndex >= pane.entries.length) return
+    var entry = pane.entries[rowIndex]
+    selectRow(column, rowIndex)
+    if (entry.isDir) enterFolder(entry)
   }
 
   function activateRow(column, rowIndex) {
+    var pane = columnRepeater.itemAt(column)
+    if (!pane || rowIndex < 0 || rowIndex >= pane.entries.length) return
+    var entry = pane.entries[rowIndex]
     selectRow(column, rowIndex)
-    commit()
+    commitEntry(entry)
+  }
+
+  function pageColumn(column, previous) {
+    var pane = columnRepeater.itemAt(column)
+    if (!pane || pane.loading) return
+    var cursor = previous ? pane.firstCursor : pane.lastCursor
+    var query = pane.displayedFilter
+    root.pendingSelectFirst = -1
+    root.columns = root.columns.slice(0, column + 1)
+    root.selection = root.selection.slice(0, column + 1)
+    root.activeColumn = column
+    root.filter = query
+    pane.requestPage(previous ? "previous" : "next", cursor)
   }
 
   function moveCursor(delta) {
@@ -139,6 +164,14 @@ Panel {
     if (!pane || pane.entries.length === 0) return
     var step = Math.max(3, Math.floor(pane.height / pane.rowHeight) - 1)
     var row = pane.indexOf(root.selection[root.activeColumn])
+    if (direction > 0 && row === pane.entries.length - 1 && pane.hasNextPage) {
+      pane.nextPage()
+      return
+    }
+    if (direction < 0 && row === 0 && pane.hasPreviousPage) {
+      pane.previousPage()
+      return
+    }
     if (row < 0) row = direction > 0 ? 0 : pane.entries.length - 1
     else row = Math.max(0, Math.min(pane.entries.length - 1, row + direction * step))
     setSelection(root.activeColumn, pane.entries[row].name)
@@ -183,12 +216,23 @@ Panel {
   function enterSelectedFolder() {
     var entry = selectedEntry()
     if (!entry || !entry.isDir) return
-    root.filter = ""
+    enterFolder(entry)
+  }
+
+  function enterFolder(entry) {
     var nextColumn = root.activeColumn + 1
+    if (root.columns[nextColumn] === entry.path) {
+      root.activeColumn = nextColumn
+      root.filter = ""
+      return
+    }
     root.pendingSelectFirst = nextColumn
-    root.selection = root.selection.slice(0, root.activeColumn + 1).concat([""])
-    root.columns = root.columns.slice(0, root.activeColumn + 1).concat([entry.path])
+    // Stop the ancestor's worker before clearing its filter. Its bounded
+    // displayed page remains available as mouse navigation context.
     root.activeColumn = nextColumn
+    root.filter = ""
+    root.selection = root.selection.slice(0, nextColumn).concat([""])
+    root.columns = root.columns.slice(0, nextColumn).concat([entry.path])
     Qt.callLater(function() { root.applyPendingSelectFirst(nextColumn) })
   }
 
@@ -217,6 +261,10 @@ Panel {
   function commit() {
     var entry = selectedEntry()
     if (!entry) return
+    commitEntry(entry)
+  }
+
+  function commitEntry(entry) {
     root.close()
     if (entry.isDir)
       Util.execArgv(["uwsm-app", "--", "nautilus", "--new-window", entry.path])
@@ -365,18 +413,29 @@ Panel {
               path: directoryPath
               columnIndex: index
               active: index === root.activeColumn
+              browsing: root.opened
+              resident: root.opened && (active ||
+                ((index + 1) * (root.columnWidth + root.columnGap) >= columnsFlick.contentX - root.columnWidth
+                && index * (root.columnWidth + root.columnGap) <= columnsFlick.contentX + columnsFlick.width + root.columnWidth))
               selectedName: root.selection[index] || ""
               filter: index === root.activeColumn ? root.filter : ""
               emptyText: strings.t("panel.empty", "Empty folder")
+              loadingText: strings.t("panel.loading", "Loading…")
+              errorText: strings.t("panel.error", "Unable to read folder")
+              previousText: strings.t("panel.previous", "Previous")
+              nextText: strings.t("panel.next", "Next")
 
               Component.onCompleted: root.applyPendingSelectFirst(index)
               onEntriesChanged: {
                 root.applyPendingSelectFirst(index)
+                if (active && entries.length > 0 && indexOf(root.selection[index]) < 0)
+                  root.setSelection(index, entries[0].name)
                 Qt.callLater(root.updateContentHeight)
               }
               onImplicitHeightChanged: Qt.callLater(root.updateContentHeight)
-              onRowClicked: function(rowIndex) { root.selectRow(columnIndex, rowIndex) }
+              onRowClicked: function(rowIndex) { root.clickRow(columnIndex, rowIndex) }
               onRowActivated: function(rowIndex) { root.activateRow(columnIndex, rowIndex) }
+              onPageRequested: function(previous) { root.pageColumn(columnIndex, previous) }
             }
           }
         }

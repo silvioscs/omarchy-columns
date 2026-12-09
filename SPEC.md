@@ -7,9 +7,9 @@ file browser. It is intentionally small: a localized label on horizontal bars,
 a folder icon on vertical bars, and a popup with directory columns. The goal is
 fast keyboard navigation with the least amount of chrome.
 
-This document describes version **0.2.1**. The public shell contract is the
-compatibility target for Omarchy 4.5 / 4.6+; runtime evidence currently comes
-from Omarchy 4.5.0-3 with Qt 6.12.0.
+This document describes version **0.3.0**. The public shell contract is the
+compatibility target for Omarchy 4.5 / 4.6+ and Qt 6.12. Current validation runs
+on Omarchy 4.6.0-1 / Qt 6.12.1; the previous release was tested on 4.5.0-3.
 
 ## Non-goals
 
@@ -68,24 +68,39 @@ installed Omarchy package; inspect local runtime APIs before changing code.
   current column.
 - There is no depth limit. When the columns exceed the screen width, the view
   scrolls horizontally to keep the entire active column visible, after layout.
-- An incremental list model preserves existing panes and their asynchronous models
-  when a new column is appended.
+- An incremental list model preserves existing panes when a new column is
+  appended. Only pages near the viewport or in the active column remain resident.
 - The active column is marked with a subtle border.
-- The only chrome is a filter badge in a reserved footer while a filter is
-  active. It cannot overlap even a one-row result; filtering can resize the popup.
+- A filter badge has a reserved footer while a filter is active. Large
+  directories also show Previous/Next page buttons below their list. Neither
+  footer overlaps the rows; filtering can resize the popup.
 
 ## Directory listing
 
-- `FolderListModel` from `Qt.labs.folderlistmodel` reads each directory.
-- `showHidden: false`, `showDot: false`, `showDotDot: false`.
-- Directories are listed before files; within each group names are sorted
-  case-insensitively A–Z.
-- Filtering is done in JavaScript over all entries because
-  `FolderListModel.nameFilters` does not filter directories.
-- The empty state (`panel.empty`) is shown only after the model reports
-  `FolderListModel.Ready` and the filtered list is empty.
-- File names are rendered with `Text.PlainText` so file names that look like
-  markup are never interpreted as rich text.
+- `DirectoryPage.qml` starts the local `list-directory.py` helper through
+  Quickshell's `Process`, passing paths, filters and cursors as argument-vector
+  elements. No shell command interpolation or network access is used.
+- The helper uses `os.scandir` and a bounded heap of at most 129 candidate records
+  to produce a page of at most 128 entries. It does not materialize the entire
+  directory. Directories sort before files, then by lowercase name and original
+  name as a deterministic tie-breaker. Hidden names and non-file/non-directory
+  entries are excluded; links to files and directories remain navigable.
+- Filtering happens in the helper over the whole directory, case-insensitively.
+  Each page request scans the directory again. Heap storage is O(128); scan time
+  remains dependent on directory size and filesystem latency.
+- Only the active, open, resident column can run a reader. A 150 ms debounce
+  coalesces requests. A generation token rejects stale responses. Switching
+  columns, changing the query, removing a pane or closing cancels the worker.
+- Each resident pane retains at most 128 entries. Panes outside the viewport
+  and its one-column margins release their data; closing releases every page.
+  Logical paths and selections remain available for navigation.
+- Responses above 512 KiB or with more than 128 entries are rejected. A 10 second
+  deadline terminates a slow worker and displays a localized read error.
+- Loading, empty and error states are distinct. Listings are snapshots, with no
+  persistent filesystem watcher; re-opening, filtering or paging reads again.
+- File names use `Text.PlainText`; spaces, accents, markup-shaped names and `#`
+  are treated literally. The prior `#` path-loading limitation is covered by
+  the new regression suite.
 
 ## Navigation
 
@@ -94,8 +109,8 @@ installed Omarchy package; inspect local runtime APIs before changing code.
 | `→` | Enter the selected directory as a new column; select its first entry once it loads |
 | `←` / `Backspace` | Collapse the active column; from the first column, go to the parent directory |
 | `↑` / `↓` | Move the selection by one row |
-| `Home` / `End` | Select the first / last entry |
-| `PageUp` / `PageDown` | Move the selection by a page |
+| `Home` / `End` | Select the first / last entry on the current directory page |
+| `PageUp` / `PageDown` | Move within the visible list; at the first / last row, request the previous / next directory page |
 | `Enter` | Open the selected destination |
 | Printable text | Append to the active column's filter |
 | `Esc` | Clear the filter if present; otherwise close the popup |
@@ -117,11 +132,15 @@ Details:
 
 ## Mouse
 
-- Click a row to select it and make its column active. Selecting a different
-  entry in an ancestor column discards its stale descendants.
-- Double-click a row to open it.
-- The wheel scrolls within a directory. The horizontal viewport can be dragged
-  when its content exceeds its width and follows the active column after layout.
+- One click on a directory selects it and immediately opens the next column.
+  Clicking the same ancestor directory reuses its existing child column.
+  Selecting another branch discards the stale descendants.
+- One click on a file selects it and makes its column active.
+- Double-click opens the clicked destination, even if its first click has
+  changed the active column. It must never open the newly selected child instead.
+- The wheel scrolls the displayed page. Previous/Next buttons load another page.
+  The horizontal viewport can be dragged when its content exceeds its width and
+  follows the active column after layout.
 
 ## Destinations
 
@@ -145,6 +164,8 @@ always opens the default location.
   - `bar.tooltip` — hover tooltip.
   - `panel.empty` — empty directory message.
   - `panel.filter` — filter badge prefix.
+  - `panel.loading`, `panel.error` — directory request status.
+  - `panel.previous`, `panel.next` — directory page controls.
 - Displayed strings use `Text.PlainText`.
 - Shell language changes take effect without restarting the shell.
 
@@ -155,7 +176,9 @@ always opens the default location.
 | `manifest.json` | Omarchy plugin metadata and bar-widget entry point |
 | `BarWidget.qml` | Horizontal label / vertical icon, popup loader, facade injection, IPC target |
 | `Panel.qml` | Popup, browser state machine, keyboard handling, launching |
-| `ColumnPane.qml` | One directory column: model, filtering, sorting, rows |
+| `ColumnPane.qml` | One bounded directory page, request lifecycle, rows and page controls |
+| `DirectoryPage.qml` | Cancellable process, response validation and timeout |
+| `list-directory.py` | Streaming scan, filter, sorted cursor pagination |
 | `i18n/en.json` | English strings |
 | `i18n/pt-BR.json` | Brazilian Portuguese strings |
 | `preview.png` | Marketplace preview and README illustration of three-column navigation |
@@ -175,50 +198,49 @@ live bar widget, which is what the recommended Hyprland binding uses.
 
 ## Regression coverage
 
-`bash tests/run.sh` runs the production panel and directory columns against real
-temporary directories with Qt Quick Test. The host surface and styling are test
-doubles; directory loading, filtering, navigation, selection, launching arguments
-and list geometry use the production components. Tests cover more than three
-levels, screen-width overflow, contraction, short/tall/empty lists, branch
-changes, literal filenames and desktop handoff. Actual Omarchy geometry and the
-global shortcut must also be checked on the installed desktop.
+`bash tests/run.sh` combines Python unit tests with an offscreen Quickshell
+config that loads the production panel, columns and real reader process.
+The Omarchy host surface, theme and desktop launcher are test doubles.
 
-The automated cases are:
+Coverage includes:
 
-1. Navigate through five columns with spaces and accented names, preserve the
-   initial pane, keep the active column visible under width overflow, then
-   return and shrink the viewport.
-2. Filter to a short result without overlapping the footer, enter an empty
-   folder, navigate a 40-row list, filter to no matches and clear the filter.
-3. Select a different ancestor branch, handle an HTML-shaped filename literally,
-   and verify the file handoff arguments and panel closure.
+1. Sorted pages forward/backward without duplicate entries, hidden-file exclusion,
+   whole-directory filtering, empty/missing paths, literal names, and a lazy
+   100,000-entry scan with a Python allocation peak below 1 MiB.
+2. Single mouse clicks through `Google Drive/Contratos/Geonav/nível #4`, five
+   columns, reusing an ancestor, width overflow, off-screen page eviction and back.
+3. A real 10,000-file directory: 128-entry pages, keyboard paging, filtering to
+   a match beyond the first page, rapid filter replacement and an event-loop
+   heartbeat. A heartbeat gap of 1 second or more fails the test.
+4. Single-click file selection, file/folder double-click handoff arguments,
+   popup closure and release of cached pages.
 
-The launch helper is a spy in this suite: it verifies the argument vector, not
-the behavior of a real Nautilus window or external file handler. The host
-surface is also a test double; it does not certify real screen anchoring.
+Desktop launch arguments are checked by a spy; this does not certify a real
+Nautilus window or external file handler. The host is also a test double, so
+actual screen anchoring and global shortcut need installed-desktop checks.
 
 See [issue #1](https://github.com/silvioscs/omarchy-columns/issues/1) for the
-adaptive-layout specification and acceptance scope.
+adaptive-layout acceptance scope. The [Marketplace human review](https://github.com/omacom/omarchy-plugin-marketplace/issues/16842#issuecomment-7428380496)
+flagged full-directory work on the shell thread in 0.2.1. The 0.3.0 reader
+addresses that concern; maintainer re-review is still required.
 
-## Validation evidence — 4 December 2026
+## Validation evidence — 9 December 2026
 
-These are results for version 0.2.1, not a guarantee for every future shell
-release or configuration. Reproduction commands are in the README.
+For version 0.3.0 on Omarchy 4.6.0-1 / Qt 6.12.1:
 
-| Check | Recorded result |
+| Check | Result |
 | --- | --- |
-| `omarchy plugin validate` | Exit 0 |
-| `qmllint` 6.12.0 with `-I "$OMARCHY_PATH/shell"` | Exit 0; zero errors, 87 warnings about imports, dynamic properties and component context |
-| Supplementary lint with the real shell modules mapped to `qs` | Exit 0; 40 remaining property/context warnings |
-| `rescanPlugins` followed by `omarchy plugin list --json` | Exit 0; plugin discovered and enabled, using `OMARCHY_SHELL_IPC_TIMEOUT=30s` |
-| Behavioral QML suite | Three test cases passed, plus initialization and cleanup |
-| Installed desktop | Top-bar label; left/right folder icon and popup placement; original bar configuration restored |
-| Navigation and sizing | Geonav reached in the fourth column; ten-column overflow kept the active column visible; compact filtered result and screen height limit checked |
-| Marketplace's current static checker | Zero errors and zero warnings, including the root `preview.png` supplied by the user |
+| `omarchy plugin validate` | Exit 0 for working and installed directories |
+| `qmllint -I "$OMARCHY_PATH/shell" *.qml` | Exit 0, zero errors; standalone import/property warnings remain |
+| `rescanPlugins` and `plugin list --json` | Exit 0, Columns discovered and enabled; IPC timeout set to 30s |
+| Python and offscreen Quickshell suite | Passed, including real 10,000-file paging/search and bounded allocations for 100,000 synthetic entries |
+| Installed mouse navigation | One click each through Google Drive, Contratos and Geonav; fourth column displayed |
+| Themed widget preview | Rendered with `omarchy agent look plugin` and visually inspected |
+| Marketplace static checker | Compatible: zero errors, zero warnings, four runtime QML files scanned, preview present |
 
-The static Marketplace result does not mean a listing has been approved or
-verified by its maintainers. A running Omarchy 4.6+ installation and bottom-bar
-placement have not been visually tested in this validation pass.
+This pass does not repeat the previous release's vertical-bar placement tests
+or certify real desktop launchers through the offscreen spy. Maintainer listing
+approval remains separate from these results.
 
 ## Preview assets
 
@@ -227,10 +249,3 @@ three columns while navigating `Wallpapers/Aether`. The three-column image is
 the root `preview.png` expected by the Marketplace; the smaller states appear
 in the README. The original PNGs are used without alteration. They illustrate
 the interface and do not change the runtime behavior or plugin version.
-
-## Known limitation
-
-An exploratory check of a directory containing `#` in its name did not load
-the listing. The cause has not been diagnosed, and no regression or Qt-specific
-cause has been established. The delivered suite covers spaces and accents,
-but does not cover that case.

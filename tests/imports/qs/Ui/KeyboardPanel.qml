@@ -1,6 +1,6 @@
 import QtQuick
 // Only the host surface is replaced. Production Panel and ColumnPane run
-// unchanged, including FolderListModel's real asynchronous directory reads.
+// unchanged, including the real asynchronous directory reader process.
 Item {
   property var anchorItem
   property var owner

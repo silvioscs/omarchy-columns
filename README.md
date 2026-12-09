@@ -29,6 +29,8 @@ path, then scrolls horizontally when it reaches the screen's available width.
   longer lists scroll vertically.
 - Folders first, then files, both sorted A–Z (case-insensitive).
 - Hidden files are not shown.
+- Large directories are read outside the shell, in sorted pages of 128 entries.
+  Search covers the whole directory, not just the current page.
 - Type to filter the active column (case-insensitive); the columns to the right
   are discarded.
 - Opens in the desktop's normal tools: folders in a new Nautilus window, files
@@ -39,12 +41,12 @@ path, then scrolls horizontally when it reaches the screen's available width.
 ## Requirements
 
 - Omarchy 4.5 or newer with the Quickshell shell and its public plugin API.
+- Python 3 available as `python3` on `PATH`.
 - `nautilus`, `xdg-open` and `uwsm-app` available on `PATH` (all standard on
   Omarchy).
 
-Version **0.2.1** was tested on **Omarchy 4.5.0-3 / Qt 6.12.0**. Compatibility
-with 4.6+ follows the documented public shell contract and the Marketplace's
-current static checker; it has not been tested on a running 4.6 installation.
+Version **0.3.0** targets Omarchy 4.5 / 4.6+ and Qt 6.12. The current
+validation uses Omarchy 4.6.0-1 / Qt 6.12.1; the previous release was also tested on 4.5.0-3.
 
 ## Install
 
@@ -128,18 +130,21 @@ omarchy-shell shell toggle omarchy-columns
 | `→` | Enter the selected folder into a new column |
 | `←` / `Backspace` | Collapse the current column, or go to the parent folder |
 | `↑` / `↓` | Move the selection |
-| `Home` / `End` | First / last item |
-| `PageUp` / `PageDown` | Move one page |
+| `Home` / `End` | First / last item in the current directory page |
+| `PageUp` / `PageDown` | Move within the list; at the first / last row, load the previous / next directory page |
 | `Enter` | Open the selected folder or file |
 | Type | Filter the active column |
 | `Esc` | Clear the filter; press again to close |
 
-Mouse: click selects; choosing a different entry in an ancestor column discards
-its descendants. Double-click opens the destination in its normal application.
-The wheel scrolls within a directory; the horizontal viewport can be dragged
-and follows the active column during keyboard navigation.
+Mouse: **one click on a folder opens its next column**. Clicking the same
+folder again reuses that column; choosing another branch replaces its descendants.
+One click on a file selects it. Double-click opens the clicked destination in
+its normal application. The wheel scrolls within the current directory page;
+use the Previous/Next buttons at the bottom for more entries. The horizontal
+viewport can be dragged and follows the active column during keyboard navigation.
 
-Typing filters the active column and can reduce the popup's height. The filter
+Typing filters the whole active directory after a short debounce and can reduce
+the popup's height. The filter
 indicator has its own footer so it does not cover a one-row result. `Backspace`
 navigates back; use `Esc` to clear the filter.
 
@@ -171,37 +176,57 @@ If plugin reload exceeds the shell's default IPC timeout, set
 `OMARCHY_SHELL_IPC_TIMEOUT=30s` before the commands. Restart the shell if saved
 QML changes have not taken effect.
 
-Run the behavioral QML regressions (requires Qt Quick Test and `qmltestrunner`):
+Run the behavioral regressions (requires Python 3, Quickshell and Qt Quick Test):
 
 ```bash
 cd "$PLUGIN_DIR"
 bash tests/run.sh
 ```
 
-The suite runs the real browser and asynchronous directory models offscreen,
-using a small replacement for the Omarchy host surface. Validate the installed
-panel visually as well, since the host's screen geometry is covered on desktop.
+The suite runs the production browser and its real directory-reader process
+offscreen, with a replacement for the Omarchy host surface and desktop launcher.
+It checks mouse navigation, large-directory paging and filtering, deep paths,
+cache eviction, and desktop handoff arguments. A separate memory regression
+streams 100,000 synthetic entries and checks that the reader's Python allocation
+peak stays below 1 MiB. Validate the installed panel visually as well: the test
+host does not certify actual screen anchoring or external applications.
 
 See [`SPEC.md`](SPEC.md) for the interaction contract and implementation notes.
 
-### Validation status — 4 December 2026
+### Directory reading and limits
 
-- All three shell/QML commands above exited with code 0 for version 0.2.1.
-- `qmllint` reported zero errors, with remaining warnings about standalone
-  `qs.*` import resolution, dynamic properties and component context. These
-  warnings were not suppressed; exit code 0 does not mean warning-free output.
-- The behavioral QML suite passed. Desktop checks covered the top, left and
-  right bars, deep navigation, screen overflow and a compact filtered result.
-- The [Marketplace static checker](https://plugins.omarchy.org/publish.html)
-  now reports zero errors and zero warnings, with the supplied three-column
-  screenshot as its root `preview.png`. This is a static result, not Marketplace
-  listing approval.
+Version 0.3.0 replaces full-directory QML arrays with an asynchronous Python
+reader. Only the active column starts a reader; changing the request or closing
+the popup cancels it. Each response contains at most 128 entries. Nearby columns
+keep only their displayed page; off-screen pages and all pages on close are
+released. The reader scans the directory for each request using a bounded heap,
+so very large or slow directories can still take time. Requests time out after
+10 seconds and display an error instead of blocking the shell.
 
-### Known limitation
+Listings are snapshots: reopen the popup, change the filter or change page to
+refresh. There is no background filesystem watcher. Paths containing spaces,
+accents and `#` are covered by the regression suite; the previous `#` loading
+limitation is fixed by the new reader.
 
-An additional exploratory test found that a directory containing `#` in its
-name did not load. The cause remains undiagnosed; that case is not covered by
-the passing regression suite.
+### Validation — 9 December 2026
+
+- Version 0.3.0: `omarchy plugin validate`, `qmllint` with the installed shell
+  import path, and `rescanPlugins` followed by `plugin list --json` exited 0.
+  QML lint has zero errors and still reports standalone import/property warnings.
+- Python and offscreen browser regressions passed, including a real 10,000-file
+  directory and the bounded-allocation check with 100,000 synthetic entries.
+- Installed Omarchy 4.6.0-1 / Qt 6.12.1: single mouse clicks reached
+  `Google Drive/Contratos/Geonav` in the fourth column. The themed widget preview
+  was also rendered and inspected. Vertical-bar behavior is unchanged from 0.2.1.
+- The Marketplace's current static checker reports zero errors and zero warnings.
+
+### Marketplace review
+
+The [human review on submission #16842](https://github.com/omacom/omarchy-plugin-marketplace/issues/16842#issuecomment-7428380496)
+flagged full-directory copying and retained ancestor models in version 0.2.1.
+Version 0.3.0 addresses that behavior with the bounded reader and page eviction.
+The submission still requires maintainer re-review; local validation and the
+Marketplace static checker do not constitute listing approval.
 
 ## Remove
 

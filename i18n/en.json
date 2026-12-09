@@ -2,5 +2,9 @@
   "bar.label": "Files",
   "bar.tooltip": "Browse files by columns",
   "panel.empty": "Empty folder",
-  "panel.filter": "Filter"
+  "panel.filter": "Filter",
+  "panel.loading": "Loading…",
+  "panel.error": "Unable to read folder",
+  "panel.previous": "Previous",
+  "panel.next": "Next"
 }
